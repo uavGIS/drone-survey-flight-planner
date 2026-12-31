@@ -28,7 +28,7 @@ export default async function install(app) {
   });
   let aoi = null;
   let fileInput = null;
-  const state = { altitude: 121.92, front: 80, side: 70, speed: 6.035, altitudeUnit: "ft", speedUnit: "mph", model: "mavic3e", pattern: "area" };
+  const state = { altitude: 121.92, front: 80, side: 70, speed: 6.035, hatchAngle: 0, altitudeUnit: "ft", speedUnit: "mph", model: "mavic3e", pattern: "area" };
   let shownAltitudeUnit = "ft";
   let shownSpeedUnit = "mph";
   const models = {
@@ -63,6 +63,8 @@ export default async function install(app) {
   const speedInput = numberInput(13.5, 2, 56, 0.5);
   const frontInput = numberInput(state.front, 50, 95, 1);
   const sideInput = numberInput(state.side, 50, 95, 1);
+  const hatchAngleInput = document.createElement("calcite-slider"); hatchAngleInput.setAttribute("min", "0"); hatchAngleInput.setAttribute("max", "180"); hatchAngleInput.setAttribute("step", "5"); hatchAngleInput.setAttribute("value", "0"); hatchAngleInput.setAttribute("label-handles", "Hatch angle in degrees"); hatchAngleInput.setAttribute("ticks", ""); hatchAngleInput.setAttribute("snap", "");
+  const hatchAngleReadout = make("div", "0°"); hatchAngleReadout.className = "drone-help";
   const drawButton = document.createElement("calcite-button"); drawButton.textContent = "Draw area"; drawButton.setAttribute("icon-start", "polygon"); drawButton.setAttribute("width", "full");
   const importButton = document.createElement("calcite-button"); importButton.textContent = "Import boundary"; importButton.setAttribute("appearance", "outline"); importButton.setAttribute("icon-start", "upload"); importButton.setAttribute("width", "full");
   const clearButton = document.createElement("calcite-button"); clearButton.textContent = "Clear area"; clearButton.setAttribute("appearance", "transparent"); clearButton.setAttribute("icon-start", "trash"); clearButton.setAttribute("width", "full");
@@ -75,8 +77,9 @@ export default async function install(app) {
   const flight = make("div"); flight.className = "drone-row"; flight.append(field("Flight height", altitudeInput), field("Cruise speed", speedInput));
   const units = make("div"); units.className = "drone-row"; units.append(field("Height units", altitudeUnitSelect), field("Speed units", speedUnitSelect));
   const overlap = make("div"); overlap.className = "drone-row"; overlap.append(field("Front overlap (%)", frontInput), field("Side overlap (%)", sideInput));
+  const hatch = make("div"); hatch.className = "drone-field"; hatch.textContent = "Area-survey hatch angle"; hatch.append(hatchAngleInput, hatchAngleReadout);
   const actions = make("div"); actions.className = "drone-actions"; actions.append(drawButton, importButton);
-  form.append(title, details, flight, units, overlap, actions, clearButton, status);
+  form.append(title, details, flight, units, overlap, hatch, actions, clearButton, status);
   plannerMount.append(form);
   function showStatus(titleText, message, kind) { status.setAttribute("kind", kind || "info"); statusTitle.textContent = titleText; statusMessage.textContent = message; status.open = true; }
   function readState() {
@@ -88,6 +91,7 @@ export default async function install(app) {
     state.speed = Math.max(1, Math.min(25, state.speedUnit === "mph" ? enteredSpeed * 0.44704 : enteredSpeed));
     state.front = Math.max(50, Math.min(95, Number(frontInput.value) || 80));
     state.side = Math.max(50, Math.min(95, Number(sideInput.value) || 70));
+    state.hatchAngle = Math.max(0, Math.min(180, Number(hatchAngleInput.value) || 0));
   }
   function syncUnitInputs(changed) {
     if (changed === "altitude") {
@@ -106,17 +110,22 @@ export default async function install(app) {
   function fmt(value, digits) { return new Intl.NumberFormat(undefined, { maximumFractionDigits: digits ?? 0 }).format(value); }
   function clearAll() { sketch.cancel(); aoi = null; aoiLayer.removeAll(); routes.removeAll(); resultMount.replaceChildren(); renderEmpty(); showStatus("Ready for an area", "Draw a polygon or import KML, GeoJSON, or a zipped shapefile boundary.", "info"); }
   function renderEmpty() { const box = make("div"); box.className = "drone-results"; const notice = document.createElement("calcite-notice"); notice.setAttribute("kind", "info"); notice.open = true; const h = make("div", "Estimate will appear here"); h.slot = "title"; const p = make("div", "Area, image count, estimated flight distance, and airtime update when you set an area."); p.slot = "message"; notice.append(h, p); box.append(notice); resultMount.replaceChildren(box); }
-  function lineFeatures(polygon, spacing, cross) {
+  function lineFeatures(polygon, spacing, cross, hatchAngle) {
     const e = polygon.extent; const features = []; let pass = 0;
-    const addSet = (vertical) => {
-      const start = vertical ? e.xmin : e.ymin; const end = vertical ? e.xmax : e.ymax;
-      for (let c = start + spacing / 2; c < end; c += spacing) {
-        const line = vertical ? new Polyline({ spatialReference: polygon.spatialReference, paths: [[[c, e.ymin], [c, e.ymax]]] }) : new Polyline({ spatialReference: polygon.spatialReference, paths: [[[e.xmin, c], [e.xmax, c]]] });
+    const cx = (e.xmin + e.xmax) / 2; const cy = (e.ymin + e.ymax) / 2;
+    const halfDiagonal = Math.hypot(e.xmax - e.xmin, e.ymax - e.ymin) / 2 + spacing;
+    const addSet = (angleDegrees) => {
+      const radians = angleDegrees * Math.PI / 180;
+      const dx = Math.cos(radians); const dy = Math.sin(radians);
+      const nx = -dy; const ny = dx;
+      for (let offset = -halfDiagonal; offset <= halfDiagonal; offset += spacing) {
+        const x = cx + nx * offset; const y = cy + ny * offset;
+        const line = new Polyline({ spatialReference: polygon.spatialReference, paths: [[[x - dx * halfDiagonal, y - dy * halfDiagonal], [x + dx * halfDiagonal, y + dy * halfDiagonal]]] });
         const clipped = geometryEngine.intersect(line, polygon);
         if (clipped && clipped.type === "polyline" && clipped.paths.length) { pass += 1; features.push(new Graphic({ geometry: clipped, attributes: { plan_type: cross ? "Crosshatch" : "Area survey", pass } })); }
       }
     };
-    addSet(true); if (cross) addSet(false); return features;
+    addSet(hatchAngle); if (cross) addSet((hatchAngle + 90) % 180); return features;
   }
   function calculate() {
     if (!aoi) { renderEmpty(); return; }
@@ -127,7 +136,7 @@ export default async function install(app) {
     const lineSpacing = Math.max(1, footprintW * (1 - state.side / 100));
     const photoSpacing = Math.max(1, footprintL * (1 - state.front / 100));
     const areaSqM = Math.abs(geometryEngine.geodesicArea(aoi, "square-meters"));
-    const preview = lineFeatures(aoi, lineSpacing, state.pattern === "crosshatch");
+    const preview = lineFeatures(aoi, lineSpacing, state.pattern === "crosshatch", state.hatchAngle);
     routes.removeAll();
     routes.addMany(preview);
     let lineLength = 0;
@@ -145,7 +154,7 @@ export default async function install(app) {
     const grid = make("div"); grid.className = "metric-grid";
     const metric = (label, value) => { const card = make("div"); card.className = "metric"; const l = make("div", label); l.className = "metric-label"; const v = make("div", value); v.className = "metric-value"; card.append(l, v); return card; };
     grid.append(metric("Area", areaSqM >= 1000000 ? `${fmt(areaSqM / 1000000, 2)} km²` : `${fmt(areaSqM / 10000, 2)} ha`), metric("Airtime", `${fmt(flightMinutes, 1)} min`), metric("Photos", fmt(photos)), metric("Flight distance", `${fmt(missionLength / 1000, 2)} km`), metric("Line spacing", `${fmt(lineSpacing, 1)} m`), metric("Approx. GSD", `${fmt(gsdCm, 1)} cm/px`));
-    const assumptions = make("div", `Estimate uses ${camera.label}, a nadir camera, ${fmt(displayAltitude, 1)} ${altitudeLabel}, ${fmt(state.front)}% front / ${fmt(state.side)}% side overlap, and ${fmt(displaySpeed, 1)} ${speedLabel} cruise. ${state.pattern === "crosshatch" ? "Crosshatch adds a perpendicular coverage pass." : "Area survey uses one coverage direction."} Flight lines are clipped to the selected boundary; timing includes an approximate turn allowance but excludes takeoff, landing, batteries, terrain, wind, and airspace constraints.`); assumptions.className = "assumptions";
+    const assumptions = make("div", `Estimate uses ${camera.label}, a nadir camera, ${fmt(displayAltitude, 1)} ${altitudeLabel}, ${fmt(state.front)}% front / ${fmt(state.side)}% side overlap, and ${fmt(displaySpeed, 1)} ${speedLabel} cruise. ${state.pattern === "crosshatch" ? `Crosshatch adds a perpendicular pass at ${fmt(state.hatchAngle)}°.` : `Area survey hatch angle: ${fmt(state.hatchAngle)}°.`} Flight lines are clipped to the selected boundary; timing includes an approximate turn allowance but excludes takeoff, landing, batteries, terrain, wind, and airspace constraints.`); assumptions.className = "assumptions";
     box.append(grid, assumptions); resultMount.replaceChildren(box);
     showStatus("Mission estimate updated", `${fmt(preview.length)} planned flight lines are shown on the map. Drag the boundary to update.`, "success");
   }
@@ -158,6 +167,8 @@ export default async function install(app) {
   altitudeUnitSelect.addEventListener("calciteSelectChange", () => { syncUnitInputs("altitude"); calculate(); });
   speedUnitSelect.addEventListener("calciteSelectChange", () => { syncUnitInputs("speed"); calculate(); });
   for (const el of [altitudeInput, speedInput, frontInput, sideInput]) el.addEventListener("calciteInputTextChange", calculate);
+  hatchAngleInput.addEventListener("calciteSliderInput", () => { hatchAngleReadout.textContent = `${Math.round(Number(hatchAngleInput.value) || 0)}°`; calculate(); });
+  hatchAngleInput.addEventListener("calciteSliderChange", () => { hatchAngleReadout.textContent = `${Math.round(Number(hatchAngleInput.value) || 0)}°`; calculate(); });
   fileInput = document.createElement("input"); fileInput.type = "file"; fileInput.accept = ".kml,.geojson,.json,.zip,application/zip,application/x-zip-compressed"; fileInput.style.display = "none"; plannerMount.append(fileInput);
   importButton.addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", async () => {
@@ -171,7 +182,8 @@ export default async function install(app) {
         form.append("filetype", "shapefile");
         form.append("publishParameters", JSON.stringify({ name: file.name.replace(/\.zip$/i, ""), targetSR: 3857 }));
         form.append("f", "json");
-        const response = await esriRequest(`${app.portalUrl}/sharing/rest/content/features/generate`, { method: "post", body: form, responseType: "json" });
+        const sourcePortalUrl = "https://publicsafety.maps.arcgis.com";
+        const response = await esriRequest(`${sourcePortalUrl}/sharing/rest/content/features/generate`, { method: "post", body: form, responseType: "json" });
         const data = response.data;
         if (data.error) throw new Error(data.error.message || "ArcGIS could not convert the shapefile.");
         const layer = data.featureCollection?.layers?.find(item => item.featureSet?.features?.some(feature => feature.geometry?.rings));
