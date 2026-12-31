@@ -113,6 +113,11 @@
             "type": "customMount",
             "id": "mission-planner",
             "title": "Plan a mapping mission"
+          },
+          {
+            "type": "customMount",
+            "id": "planning-data",
+            "title": "Planning data"
           }
         ]
       },
@@ -162,15 +167,53 @@
         "type": "basemapGallery",
         "slot": "top-right",
         "config": {}
+      },
+      {
+        "id": "location-search",
+        "type": "search",
+        "slot": "top-left",
+        "title": "Find an address or place",
+        "config": {}
       }
     ],
     "interactions": [],
     "behaviors": [
       {
+        "id": "distance-measurement",
+        "bundlePath": "./runtime/behaviors/distance-measurement-314a9bff262247e2.js",
+        "sourceSha256": "314a9bff262247e220dcd8ee7ee5a17e6a49b8cae08ce01aa5cc34f3bf78e59b",
+        "modulePaths": [
+          "esri/widgets/DistanceMeasurement2D/DistanceMeasurement2DViewModel",
+          "esri/widgets/Expand"
+        ],
+        "config": {},
+        "mounts": [],
+        "ownedLayerIds": [],
+        "interactions": [],
+        "installedAt": "2026-12-31T18:53:52.480Z"
+      },
+      {
+        "id": "planning-data-browser",
+        "label": "ArcGIS planning data browser",
+        "bundlePath": "./runtime/behaviors/planning-data-browser-2069b6063f9e4a15.js",
+        "sourceSha256": "2069b6063f9e4a15d9bf278dcfbe33e4a1b742664c3e3570612e6a5234d4685b",
+        "modulePaths": [
+          "esri/layers/FeatureLayer",
+          "esri/portal/Portal"
+        ],
+        "config": {},
+        "mounts": [
+          "planning-data"
+        ],
+        "ownedLayerIds": [],
+        "interactions": [],
+        "installedAt": "2026-12-31T18:55:06.568Z"
+      },
+      {
         "id": "drone-mission-planner",
         "label": "Drone mission planner",
-        "bundlePath": "./runtime/behaviors/drone-mission-planner-ee7d6471d5f9bdfb.js",
-        "sourceSha256": "ee7d6471d5f9bdfb04bdd2fc5a91fd55afbaa5755da7755e306abb1d2d2a8e4f",
+        "bundlePath": "./runtime/behaviors/drone-mission-planner-895ca998b2021c48.js",
+        "sourceSha256": "895ca998b2021c48cfa7538aa7049997f7f13f4041fd1ee7a50abd1a63e33858",
         "modulePaths": [
           "esri/Graphic",
           "esri/geometry/Polygon",
@@ -193,7 +236,7 @@
         ],
         "ownedLayerIds": [],
         "interactions": [],
-        "installedAt": "2026-12-31T17:12:35.011Z"
+        "installedAt": "2026-12-31T19:55:45.452Z"
       }
     ]
   },

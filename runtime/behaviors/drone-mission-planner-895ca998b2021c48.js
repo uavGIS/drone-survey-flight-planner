@@ -24,16 +24,21 @@ export default async function install(app) {
     layer: aoiLayer,
     creationMode: "single",
     polygonSymbol: { type: "simple-fill", color: [34, 197, 94, 0.16], outline: { color: "#b7ff2a", width: 2 } },
+    snappingOptions: { enabled: true, featureEnabled: true, selfEnabled: true },
     updateOnGraphicClick: true
   });
   let aoi = null;
   let fileInput = null;
-  const state = { altitude: 121.92, front: 80, side: 70, speed: 6.035, hatchAngle: 0, altitudeUnit: "ft", speedUnit: "mph", model: "mavic3e", pattern: "area" };
+  const state = { altitude: 121.92, front: 80, side: 70, speed: 13.2, hatchAngle: 0, altitudeUnit: "ft", speedUnit: "mph", model: "mavic3e", pattern: "area" };
   let shownAltitudeUnit = "ft";
   let shownSpeedUnit = "mph";
   const models = {
-    mavic3e: { label: "DJI Mavic 3 Enterprise", sensorW: 17.3, sensorH: 13.0, focal: 12.0 },
+    mavic3e: { label: "DJI Mavic 3 Enterprise", sensorW: 17.3, sensorH: 13.0, focal: 12.0, defaultSpeedMps: 13.2 },
     phantom4rtk: { label: "DJI Phantom 4 RTK", sensorW: 13.2, sensorH: 8.8, focal: 8.8 },
+    phantom4v2: { label: "DJI Phantom 4 Pro V2.0", sensorW: 13.2, sensorH: 8.8, focal: 8.8 },
+    matrice4e: { label: "DJI Matrice 4 Enterprise (wide camera)", sensorW: 9.6, sensorH: 7.2, focal: 4.5 },
+    skydiox10: { label: "Skydio X10 (wide camera)", sensorW: 9.6, sensorH: 7.2, focal: 4.5 },
+    freeflyastro: { label: "Freefly Astro + Sony a7R IV (24 mm)", sensorW: 35.7, sensorH: 23.8, focal: 24.0 },
     matricep1: { label: "DJI Matrice 350 + Zenmuse P1 (35 mm)", sensorW: 35.9, sensorH: 24.0, focal: 35.0 }
   };
   const style = document.createElement("style");
@@ -60,13 +65,14 @@ export default async function install(app) {
   const altitudeUnitSelect = select([["ft", "Feet (ft)"], ["m", "Meters (m)"]], state.altitudeUnit);
   const speedUnitSelect = select([["mph", "Miles per hour (mph)"], ["mps", "Meters per second (m/s)"]], state.speedUnit);
   const altitudeInput = numberInput(400, 50, 1640, 5);
-  const speedInput = numberInput(13.5, 2, 56, 0.5);
+  const speedInput = numberInput(29.5, 2, 56, 0.5);
   const frontInput = numberInput(state.front, 50, 95, 1);
   const sideInput = numberInput(state.side, 50, 95, 1);
   const hatchAngleInput = document.createElement("calcite-slider"); hatchAngleInput.setAttribute("min", "0"); hatchAngleInput.setAttribute("max", "180"); hatchAngleInput.setAttribute("step", "5"); hatchAngleInput.setAttribute("value", "0"); hatchAngleInput.setAttribute("label-handles", "Hatch angle in degrees"); hatchAngleInput.setAttribute("ticks", ""); hatchAngleInput.setAttribute("snap", "");
   const hatchAngleReadout = make("div", "0°"); hatchAngleReadout.className = "drone-help";
   const drawButton = document.createElement("calcite-button"); drawButton.textContent = "Draw area"; drawButton.setAttribute("icon-start", "polygon"); drawButton.setAttribute("width", "full");
   const importButton = document.createElement("calcite-button"); importButton.textContent = "Import boundary"; importButton.setAttribute("appearance", "outline"); importButton.setAttribute("icon-start", "upload"); importButton.setAttribute("width", "full");
+  const exportButton = document.createElement("calcite-button"); exportButton.textContent = "Export AOI KML"; exportButton.setAttribute("appearance", "outline"); exportButton.setAttribute("icon-start", "download"); exportButton.setAttribute("width", "full"); exportButton.disabled = true;
   const clearButton = document.createElement("calcite-button"); clearButton.textContent = "Clear area"; clearButton.setAttribute("appearance", "transparent"); clearButton.setAttribute("icon-start", "trash"); clearButton.setAttribute("width", "full");
   const status = document.createElement("calcite-notice"); status.setAttribute("kind", "info"); status.setAttribute("icon", "information"); status.open = true;
   const statusTitle = make("div", "Ready for an area"); statusTitle.slot = "title";
@@ -78,7 +84,7 @@ export default async function install(app) {
   const units = make("div"); units.className = "drone-row"; units.append(field("Height units", altitudeUnitSelect), field("Speed units", speedUnitSelect));
   const overlap = make("div"); overlap.className = "drone-row"; overlap.append(field("Front overlap (%)", frontInput), field("Side overlap (%)", sideInput));
   const hatch = make("div"); hatch.className = "drone-field"; hatch.textContent = "Area-survey hatch angle"; hatch.append(hatchAngleInput, hatchAngleReadout);
-  const actions = make("div"); actions.className = "drone-actions"; actions.append(drawButton, importButton);
+  const actions = make("div"); actions.className = "drone-actions"; actions.append(drawButton, importButton, exportButton);
   form.append(title, details, flight, units, overlap, hatch, actions, clearButton, status);
   plannerMount.append(form);
   function showStatus(titleText, message, kind) { status.setAttribute("kind", kind || "info"); statusTitle.textContent = titleText; statusMessage.textContent = message; status.open = true; }
@@ -86,7 +92,7 @@ export default async function install(app) {
     state.model = modelSelect.value || "mavic3e"; state.pattern = patternSelect.value || "area";
     state.altitudeUnit = altitudeUnitSelect.value || "ft"; state.speedUnit = speedUnitSelect.value || "mph";
     const enteredAltitude = Number(altitudeInput.value) || (state.altitudeUnit === "ft" ? 400 : 120);
-    const enteredSpeed = Number(speedInput.value) || (state.speedUnit === "mph" ? 13.5 : 6);
+    const enteredSpeed = Number(speedInput.value) || (state.speedUnit === "mph" ? 29.5 : 13.2);
     state.altitude = Math.max(20, Math.min(500, state.altitudeUnit === "ft" ? enteredAltitude * 0.3048 : enteredAltitude));
     state.speed = Math.max(1, Math.min(25, state.speedUnit === "mph" ? enteredSpeed * 0.44704 : enteredSpeed));
     state.front = Math.max(50, Math.min(95, Number(frontInput.value) || 80));
@@ -101,14 +107,14 @@ export default async function install(app) {
       altitudeInput.value = shownAltitudeUnit === "ft" ? String(Math.round(meters * 3.28084)) : String(Math.round(meters));
     }
     if (changed === "speed") {
-      const entered = Number(speedInput.value) || (shownSpeedUnit === "mph" ? 13.5 : 6);
+      const entered = Number(speedInput.value) || (shownSpeedUnit === "mph" ? 29.5 : 13.2);
       const metersPerSecond = shownSpeedUnit === "mph" ? entered * 0.44704 : entered;
       shownSpeedUnit = speedUnitSelect.value || "mph";
       speedInput.value = shownSpeedUnit === "mph" ? String(Number((metersPerSecond * 2.23694).toFixed(1))) : String(Number(metersPerSecond.toFixed(1)));
     }
   }
   function fmt(value, digits) { return new Intl.NumberFormat(undefined, { maximumFractionDigits: digits ?? 0 }).format(value); }
-  function clearAll() { sketch.cancel(); aoi = null; aoiLayer.removeAll(); routes.removeAll(); resultMount.replaceChildren(); renderEmpty(); showStatus("Ready for an area", "Draw a polygon or import KML, GeoJSON, or a zipped shapefile boundary.", "info"); }
+  function clearAll() { sketch.cancel(); aoi = null; exportButton.disabled = true; aoiLayer.removeAll(); routes.removeAll(); resultMount.replaceChildren(); renderEmpty(); showStatus("Ready for an area", "Draw a polygon or import KML, GeoJSON, or a zipped shapefile boundary.", "info"); }
   function renderEmpty() { const box = make("div"); box.className = "drone-results"; const notice = document.createElement("calcite-notice"); notice.setAttribute("kind", "info"); notice.open = true; const h = make("div", "Estimate will appear here"); h.slot = "title"; const p = make("div", "Area, image count, estimated flight distance, and airtime update when you set an area."); p.slot = "message"; notice.append(h, p); box.append(notice); resultMount.replaceChildren(box); }
   function lineFeatures(polygon, spacing, cross, hatchAngle) {
     const e = polygon.extent; const features = []; let pass = 0;
@@ -153,17 +159,37 @@ export default async function install(app) {
     const box = make("div"); box.className = "drone-results";
     const grid = make("div"); grid.className = "metric-grid";
     const metric = (label, value) => { const card = make("div"); card.className = "metric"; const l = make("div", label); l.className = "metric-label"; const v = make("div", value); v.className = "metric-value"; card.append(l, v); return card; };
-    grid.append(metric("Area", areaSqM >= 1000000 ? `${fmt(areaSqM / 1000000, 2)} km²` : `${fmt(areaSqM / 10000, 2)} ha`), metric("Airtime", `${fmt(flightMinutes, 1)} min`), metric("Photos", fmt(photos)), metric("Flight distance", `${fmt(missionLength / 1000, 2)} km`), metric("Line spacing", `${fmt(lineSpacing, 1)} m`), metric("Approx. GSD", `${fmt(gsdCm, 1)} cm/px`));
+    const acres = areaSqM / 4046.8564224;
+    const squareMiles = areaSqM / 2589988.1103;
+    grid.append(metric("Area", `${fmt(acres, 2)} acres • ${fmt(squareMiles, 3)} mi²`), metric("Airtime", `${fmt(flightMinutes, 1)} min`), metric("Photos", fmt(photos)), metric("Flight distance", `${fmt(missionLength / 1000, 2)} km`), metric("Line spacing", `${fmt(lineSpacing, 1)} m`), metric("Approx. GSD", `${fmt(gsdCm, 1)} cm/px`));
     const assumptions = make("div", `Estimate uses ${camera.label}, a nadir camera, ${fmt(displayAltitude, 1)} ${altitudeLabel}, ${fmt(state.front)}% front / ${fmt(state.side)}% side overlap, and ${fmt(displaySpeed, 1)} ${speedLabel} cruise. ${state.pattern === "crosshatch" ? `Crosshatch adds a perpendicular pass at ${fmt(state.hatchAngle)}°.` : `Area survey hatch angle: ${fmt(state.hatchAngle)}°.`} Flight lines are clipped to the selected boundary; timing includes an approximate turn allowance but excludes takeoff, landing, batteries, terrain, wind, and airspace constraints.`); assumptions.className = "assumptions";
     box.append(grid, assumptions); resultMount.replaceChildren(box);
     showStatus("Mission estimate updated", `${fmt(preview.length)} planned flight lines are shown on the map. Drag the boundary to update.`, "success");
   }
-  function setAoi(geometry) { aoi = geometry; aoiLayer.removeAll(); aoiLayer.add(new Graphic({ geometry, symbol: { type: "simple-fill", color: [34, 197, 94, 0.16], outline: { color: "#b7ff2a", width: 2 } } })); calculate(); }
+  function setAoi(geometry) { aoi = geometry; exportButton.disabled = false; aoiLayer.removeAll(); aoiLayer.add(new Graphic({ geometry, symbol: { type: "simple-fill", color: [34, 197, 94, 0.16], outline: { color: "#b7ff2a", width: 2 } } })); calculate(); }
   sketch.on("create", (event) => { if (event.state === "complete") setAoi(event.graphic.geometry); });
   sketch.on("update", (event) => { if (event.state === "complete" && event.graphics[0]) setAoi(event.graphics[0].geometry); });
-  drawButton.addEventListener("click", () => { sketch.cancel(); showStatus("Draw mission area", "Click around the boundary, then double-click to finish. You can drag vertices afterward.", "info"); sketch.create("polygon"); });
+  drawButton.addEventListener("click", () => { sketch.cancel(); showStatus("Draw mission area", "Click around the boundary, then double-click to finish. Vertices snap to eligible planning layers; hold Ctrl to toggle snapping.", "info"); sketch.create("polygon"); });
   clearButton.addEventListener("click", clearAll);
-  for (const el of [modelSelect, patternSelect]) el.addEventListener("calciteSelectChange", calculate);
+  exportButton.addEventListener("click", () => {
+    if (!aoi?.rings?.length) { showStatus("No area to export", "Draw or import a mission area before exporting KML.", "warning"); return; }
+    const coordinates = aoi.rings.map(ring => ring.map(vertex => {
+      const point = webMercatorUtils.webMercatorToGeographic({ type: "point", x: vertex[0], y: vertex[1], spatialReference: aoi.spatialReference });
+      return `${Number(point.longitude).toFixed(7)},${Number(point.latitude).toFixed(7)},0`;
+    }).join(" ")).join(" ");
+    const kml = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Drone Mission AOI</name><Placemark><name>Mission area</name><description>Exported from Drone Survey Flight Planner</description><Polygon><outerBoundaryIs><LinearRing><coordinates>${coordinates}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`;
+    const href = URL.createObjectURL(new Blob([kml], { type: "application/vnd.google-earth.kml+xml" }));
+    const link = document.createElement("a"); link.href = href; link.download = "drone-mission-aoi.kml"; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(href), 0);
+    showStatus("KML exported", "Mission-area KML was downloaded for transfer to a compatible smart controller.", "success");
+  });
+  modelSelect.addEventListener("calciteSelectChange", () => {
+    const model = models[modelSelect.value];
+    if (model?.defaultSpeedMps) {
+      speedInput.value = speedUnitSelect.value === "mph" ? String(Number((model.defaultSpeedMps * 2.23694).toFixed(1))) : String(model.defaultSpeedMps);
+    }
+    calculate();
+  });
+  patternSelect.addEventListener("calciteSelectChange", calculate);
   altitudeUnitSelect.addEventListener("calciteSelectChange", () => { syncUnitInputs("altitude"); calculate(); });
   speedUnitSelect.addEventListener("calciteSelectChange", () => { syncUnitInputs("speed"); calculate(); });
   for (const el of [altitudeInput, speedInput, frontInput, sideInput]) el.addEventListener("calciteInputTextChange", calculate);
