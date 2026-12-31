@@ -212,8 +212,8 @@
       {
         "id": "drone-mission-planner",
         "label": "Drone mission planner",
-        "bundlePath": "./runtime/behaviors/drone-mission-planner-895ca998b2021c48.js",
-        "sourceSha256": "895ca998b2021c48cfa7538aa7049997f7f13f4041fd1ee7a50abd1a63e33858",
+        "bundlePath": "./runtime/behaviors/drone-mission-planner-5424ae4538516417.js",
+        "sourceSha256": "5424ae45385164173fd936e6fb710b63f13318ae7c97f8f5a0e5b05376cc7464",
         "modulePaths": [
           "esri/Graphic",
           "esri/geometry/Polygon",
@@ -236,7 +236,7 @@
         ],
         "ownedLayerIds": [],
         "interactions": [],
-        "installedAt": "2026-12-31T19:55:45.452Z"
+        "installedAt": "2026-12-31T20:04:45.106Z"
       }
     ]
   },

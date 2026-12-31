@@ -13,6 +13,6 @@
     "auth": "standalone-auth.js"
   },
   "portalUrl": "https://publicsafety.maps.arcgis.com",
-  "appId": "GZrWF32oHOO4WpWd",
+  "appId": "JxQ6DKFcbh8blmhw",
   "deploymentUrl": "https://uavgis.github.io/drone-survey-flight-planner/"
 }

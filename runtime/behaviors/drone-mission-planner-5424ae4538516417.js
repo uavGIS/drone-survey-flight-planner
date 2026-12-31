@@ -173,14 +173,23 @@ export default async function install(app) {
   clearButton.addEventListener("click", clearAll);
   exportButton.addEventListener("click", () => {
     if (!aoi?.rings?.length) { showStatus("No area to export", "Draw or import a mission area before exporting KML.", "warning"); return; }
-    const coordinates = aoi.rings.map(ring => ring.map(vertex => {
-      const point = webMercatorUtils.webMercatorToGeographic({ type: "point", x: vertex[0], y: vertex[1], spatialReference: aoi.spatialReference });
-      return `${Number(point.longitude).toFixed(7)},${Number(point.latitude).toFixed(7)},0`;
-    }).join(" ")).join(" ");
-    const kml = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Drone Mission AOI</name><Placemark><name>Mission area</name><description>Exported from Drone Survey Flight Planner</description><Polygon><outerBoundaryIs><LinearRing><coordinates>${coordinates}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`;
-    const href = URL.createObjectURL(new Blob([kml], { type: "application/vnd.google-earth.kml+xml" }));
-    const link = document.createElement("a"); link.href = href; link.download = "drone-mission-aoi.kml"; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(href), 0);
-    showStatus("KML exported", "Mission-area KML was downloaded for transfer to a compatible smart controller.", "success");
+    const toKmlRing = ring => {
+      const coordinates = ring.map(vertex => {
+        const geographic = webMercatorUtils.webMercatorToGeographic({ type: "point", x: vertex[0], y: vertex[1], spatialReference: aoi.spatialReference });
+        const longitude = Number(geographic.x);
+        const latitude = Number(geographic.y);
+        if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) throw new Error("The mission area could not be converted to WGS84 coordinates.");
+        return `${longitude.toFixed(7)},${latitude.toFixed(7)},0`;
+      });
+      if (coordinates[0] !== coordinates[coordinates.length - 1]) coordinates.push(coordinates[0]);
+      return coordinates.join(" ");
+    };
+    const polygons = aoi.rings.filter(ring => ring.length >= 3).map(ring => `<Polygon><outerBoundaryIs><LinearRing><coordinates>${toKmlRing(ring)}</coordinates></LinearRing></outerBoundaryIs></Polygon>`).join("");
+    if (!polygons) throw new Error("The mission area has no polygon coordinates to export.");
+    const kml = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Drone Mission AOI</name><Placemark><name>Mission area</name><description>Exported from Drone Survey Flight Planner</description><MultiGeometry>${polygons}</MultiGeometry></Placemark></Document></kml>`;
+    const href = URL.createObjectURL(new Blob([kml], { type: "application/vnd.google-earth.kml+xml;charset=utf-8" }));
+    const link = document.createElement("a"); link.href = href; link.download = "drone-mission-aoi.kml"; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(href), 1500);
+    showStatus("KML exported", "Mission-area coordinates were exported in WGS84 for transfer to a compatible smart controller.", "success");
   });
   modelSelect.addEventListener("calciteSelectChange", () => {
     const model = models[modelSelect.value];
